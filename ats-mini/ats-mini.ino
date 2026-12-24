@@ -666,13 +666,15 @@ bool processRssiSnr()
   // Apply squelch if the volume is not muted
   uint8_t squelchValue = currentSquelch[currentMode] & 0x7f;
   uint8_t squelchParam = (currentSquelch[currentMode] & 0x80)? newSNR:newRSSI;
+  // Close slightly below the opening level, so a signal at the threshold does not chatter.
+  const int squelchHysteresis = squelchValue >= 5 ? 2 : (squelchValue - 1) / 2;
   if(squelchValue)
   {
     if(squelchParam >= squelchValue && muteOn(MUTE_SQUELCH))
     {
       muteOn(MUTE_SQUELCH, false);
     }
-    else if(squelchParam < squelchValue && !muteOn(MUTE_SQUELCH))
+    else if(squelchParam < squelchValue - squelchHysteresis && !muteOn(MUTE_SQUELCH))
     {
       muteOn(MUTE_SQUELCH, true);
     }
