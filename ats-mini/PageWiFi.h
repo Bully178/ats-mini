@@ -12,6 +12,8 @@ static const char pageWiFi[] PROGMEM = R"HTML(<H1>{{title}}</H1>
     <TR><TH COLSPAN="2" CLASS="HEADING">Connection</TH></TR>
     <TR><TD CLASS="LABEL">Wi-Fi Mode</TD><TD><SELECT NAME="wifimode">{{{wifi_options}}}</SELECT><BR><SMALL>Changing mode may disconnect this page. Off and Sync Only disable the web interface.</SMALL></TD></TR>
     <TR><TD CLASS="LABEL">Scan Hidden SSIDs</TD><TD><INPUT TYPE="CHECKBOX" NAME="wifiscanhidden" VALUE="on" {{scan_hidden}}></TD></TR>
+    <TR><TH COLSPAN="2" CLASS="HEADING">Receiver Access Point</TH></TR>
+    <TR><TD CLASS="LABEL">Password</TD><TD><INPUT TYPE="PASSWORD" NAME="appassword" VALUE="{{appassword}}" MINLENGTH="{{ap_min}}" MAXLENGTH="{{ap_max}}" PATTERN="[!-~]*" AUTOCOMPLETE="new-password"><BR><SMALL>{{ap_min}} to {{ap_max}} characters without spaces. Leave empty for an open network. The receiver shows the password when AP Only starts.</SMALL></TD></TR>
     <TR><TH COLSPAN="2" CLASS="HEADING">Wi-Fi Network 1</TH></TR>
     <TR><TD CLASS="LABEL">SSID</TD><TD><INPUT TYPE="TEXT" NAME="wifissid1" VALUE="{{ssid1}}"></TD></TR>
     <TR><TD CLASS="LABEL">Password</TD><TD><INPUT TYPE="PASSWORD" NAME="wifipass1" VALUE="{{pass1}}"></TD></TR>

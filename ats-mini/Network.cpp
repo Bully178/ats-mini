@@ -64,6 +64,16 @@ bool receiverNameValid(const String &name)
   return true;
 }
 
+// Empty disables the password. Spaces are rejected, since they are easy to miss.
+bool apPasswordValid(const String &password)
+{
+  if(password.isEmpty()) return true;
+  if(password.length() < AP_PASSWORD_MIN || password.length() > AP_PASSWORD_MAX) return false;
+  for(size_t i = 0; i < password.length(); ++i)
+    if(password[i] <= 0x20 || password[i] > 0x7e) return false;
+  return true;
+}
+
 enum class NetState : uint8_t { Idle, Scanning, Probing, Connecting, Dhcp, Retry, Online };
 static NetState netState = NetState::Idle;
 static uint8_t activeNetMode = NET_OFF;
@@ -91,7 +101,7 @@ static uint8_t probeNetwork = 0;
 //
 // Access Point (AP) mode settings
 //
-static const char *apPWD     = 0;       // No password
+static String apPassword;                // Empty: open network
 static const int   apChannel = 10;      // WiFi channel number (1..13)
 static const bool  apHideMe  = false;   // TRUE: disable SSID broadcast
 static const int   apClients = 3;       // Maximum simultaneous connected clients
@@ -308,6 +318,12 @@ void netInit(uint8_t netMode)
   wifiRegisterPowerLevelCallback();
 
   if(netMode == NET_OFF) return;
+
+  // The access point needs its password before it starts.
+  prefs.begin("network", true, STORAGE_PARTITION);
+  apPassword = prefs.getString("appassword", "");
+  prefs.end();
+
   wifi_mode_t mode = WIFI_STA;
   if(netMode == NET_AP_ONLY) mode = WIFI_AP;
   else if(netMode == NET_AP_CONNECT) mode = WIFI_AP_STA;
@@ -347,6 +363,11 @@ void netInit(uint8_t netMode)
     statusShow("Connecting to WiFi network...", nullptr, 0);
     wifiStartScan();
   }
+  else if(!(WiFi.getMode() & WIFI_MODE_AP))
+    statusShow("Access Point failed to start");
+  else if(!apPassword.isEmpty())
+    // Physical access allows a reset anyway, so show the password instead of locking the owner out.
+    statusShow(("AP " + receiverName + " at 10.1.1.1").c_str(), ("Password: " + apPassword).c_str(), 10000);
   else
     statusShow(("Use Access Point " + receiverName).c_str(), ("IP : 10.1.1.1 or " + receiverHostname(receiverName) + ".local").c_str());
 }
@@ -384,7 +405,13 @@ static void wifiInitAP()
   IPAddress subnet(255, 255, 255, 0);
 
   // Start as access point (AP)
-  WiFi.softAP(receiverName.c_str(), apPWD, apChannel, apHideMe, apClients);
+  const bool secured = !apPassword.isEmpty();
+  if(!WiFi.softAP(receiverName.c_str(), secured ? apPassword.c_str() : nullptr, apChannel, apHideMe, apClients) && secured)
+  {
+    // Never fall back to an open network when a password was requested.
+    WiFi.enableAP(false);
+    return;
+  }
   WiFi.softAPConfig(ip, gateway, subnet);
 }
 

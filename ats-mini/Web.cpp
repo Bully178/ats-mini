@@ -589,6 +589,9 @@ static void webSetWiFi(AsyncWebServerRequest *request)
   int wifiMode;
   if(!webConfigNumber(request, "wifimode", wifiMode, 0, getTotalWiFiModes() - 1))
     return request->send(400, "text/plain", "Invalid Wi-Fi mode.");
+  const auto *apParam = request->getParam("appassword", true);
+  if(apParam && !apPasswordValid(apParam->value()))
+    return request->send(400, "text/plain", "The access point password needs 8 to 24 characters without spaces. Leave it empty for an open network.");
 
   // The main task may be saving through the global object at the same time.
   Preferences prefs;
@@ -602,6 +605,18 @@ static void webSetWiFi(AsyncWebServerRequest *request)
 
     prefs.putString("loginusername", loginUsername);
     prefs.putString("loginpassword", loginPassword);
+  }
+
+  // Save the access point password
+  bool apChanged = false;
+  if(apParam && apParam->value() != prefs.getString("appassword", ""))
+  {
+    if(prefs.putString("appassword", apParam->value()) != apParam->value().length())
+    {
+      prefs.end();
+      return request->send(500, "text/plain", "Could not save the access point password.");
+    }
+    apChanged = wifiModeIdx == NET_AP_ONLY || wifiModeIdx == NET_AP_CONNECT;
   }
 
   // Save SSIDs and their passwords
@@ -630,11 +645,11 @@ static void webSetWiFi(AsyncWebServerRequest *request)
 
   prefs.end();
 
-  if(wifiMode != wifiModeIdx)
+  if(wifiMode != wifiModeIdx || apChanged)
   {
     // Finish the response before switching off or reconfiguring its network.
     AsyncWebServerResponse *response = request->beginResponse(200, "text/plain",
-      "Settings saved. Wi-Fi mode is changing. Reconnect to the receiver if needed. "
+      "Settings saved. Wi-Fi is restarting. Reconnect to the receiver, using its new password if you changed it. "
       "Off and Sync Only do not provide a web interface.");
     response->addHeader("Connection", "close");
     request->onDisconnect([wifiMode]() { pendingWiFiMode.store(wifiMode); });
@@ -1018,11 +1033,13 @@ static const String webWiFiPage()
   String ssid3 = prefs.getString("wifissid3", "");
   String pass3 = prefs.getString("wifipass3", "");
   bool scanHidden = prefs.getBool("wifiscanhidden", false);
+  String apPassword = prefs.getString("appassword", "");
   prefs.end();
 
   return webPage(pageWiFi, pageWiFiTitle, {
     {"title", pageWiFiTitle},
     {"username", loginUsername}, {"password", loginPassword},
+    {"appassword", apPassword}, {"ap_min", String(AP_PASSWORD_MIN)}, {"ap_max", String(AP_PASSWORD_MAX)},
     {"ssid1", ssid1}, {"pass1", pass1}, {"ssid2", ssid2}, {"pass2", pass2},
     {"ssid3", ssid3}, {"pass3", pass3}, {"scan_hidden", scanHidden? "CHECKED" : ""}
   }, {

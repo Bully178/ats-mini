@@ -311,6 +311,9 @@ static constexpr size_t RECEIVER_NAME_MAX = 16;
 extern String receiverName;
 String receiverHostname(String name);
 bool receiverNameValid(const String &name);
+static constexpr size_t AP_PASSWORD_MIN = 8;  // Required by WPA2
+static constexpr size_t AP_PASSWORD_MAX = 24; // Fits on the receiver screen
+bool apPasswordValid(const String &password);
 void netInit(uint8_t netMode);
 void netStop();
 bool ntpIsAvailable();

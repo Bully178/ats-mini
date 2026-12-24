@@ -1,0 +1,1 @@
+- Optional password for the receiver's own access point, on the Wi-Fi page. The receiver shows it for 10 seconds when AP Only starts.
