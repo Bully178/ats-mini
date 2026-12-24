@@ -105,7 +105,7 @@ There are a couple of modes (2.4GHz only):
 * **Sync Only** - connect to synchronize the clock, then disable Wi-Fi. Wi-Fi is also disabled if connection or time synchronization times out.
 
 ```{warning}
-Wi-Fi is off by default. In **AP Only** and **AP+Connect** modes, anyone within range can join the receiver's access point without a password. By default, the web interface has no login. Anyone who can reach it can read saved Wi-Fi names and passwords, see which frequency you are listening to, change settings, overwrite favorite stations, or replace the receiver's firmware.
+Wi-Fi is off by default. In **AP Only** and **AP+Connect** modes, anyone within range can join the receiver's access point unless you set an access point password on the **Wi-Fi** page. By default, the web interface has no login. Anyone who can reach it can read saved Wi-Fi names and passwords, see which frequency you are listening to, change settings, overwrite favorite stations, or replace the receiver's firmware.
 
 Use the receiver only on trusted networks and keep its web and TCP control ports off the public internet. After setup, select **Connect** to turn off the receiver's access point. Set both a username and a password on the **Wi-Fi** page to protect the configuration pages. The web interface uses unencrypted HTTP even with a login.
 ```
@@ -132,6 +132,8 @@ When on the go, you can set up a mobile Wi-Fi hotspot on your smartphone and use
 #### Status page
 
 The `Status` page shows the network addresses, firmware version, date/time, band, frequency and mode, signal strength, signal-to-noise ratio, and battery voltage. Click `Download screenshot` to save an image of the receiver's display.
+
+The web interface is available in English and German. Use the button on the right side of the navigation bar to switch.
 
 #### Memory page
 

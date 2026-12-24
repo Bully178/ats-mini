@@ -123,6 +123,8 @@ pageAppend(out, "<UL>{{{items}}}</UL>", {}, {
 
 The second list supplies callbacks for triple-brace placeholders. Callbacks run synchronously and write to the same buffer. Values and callbacks are borrowed: construct the lists in the render call and do not store them for later use.
 
+Write interface texts in both languages as `[[German|English]]`. The renderer keeps the selected one before inserting values, so text from the radio or the user is never translated. Texts that come from other modules and also appear on the display stay English there; `webTranslate()` in `Web.cpp` translates them for the web pages.
+
 ## Theme editor
 
 A terminal command <kbd>T</kbd> toggles a special mode that helps you pick the right colors faster without recompiling and flashing the firmware each time. When the theme editor is enabled, some screen elements are always visible (and various status icons change their state every couple of seconds):

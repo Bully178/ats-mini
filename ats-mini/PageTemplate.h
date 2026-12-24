@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <initializer_list>
+#include <atomic>
 
 struct PageValue
 {
@@ -26,6 +27,29 @@ struct PageFragment
     }) {}
 };
 
+// Web interface language, stored in the receiver. English is the default.
+static std::atomic<bool> pageEnglish{true};
+
+// Resolve [[German|English]] in our own texts. Never pass user input to this function;
+// placeholder values are inserted later and stay untouched.
+static String pageText(const char *text)
+{
+  String out;
+  out.reserve(strlen(text));
+  while(const char *open = strstr(text, "[["))
+  {
+    const char *middle = strchr(open, '|');
+    const char *close = middle? strstr(middle, "]]") : nullptr;
+    if(!close) break;
+    out.concat(text, open - text);
+    if(pageEnglish) out.concat(middle + 1, close - middle - 1);
+    else out.concat(open + 2, middle - open - 2);
+    text = close + 2;
+  }
+  out += text;
+  return out;
+}
+
 static void pageReserve(String &out, size_t additional)
 {
   // Leave room for adjacent fragments instead of reallocating for every option.
@@ -38,6 +62,12 @@ static void pageReserve(String &out, size_t additional)
 static void pageAppend(String &out, const char *text, std::initializer_list<PageValue> values = {},
                        std::initializer_list<PageFragment> fragments = {})
 {
+  String localized;
+  if(strstr(text, "[["))
+  {
+    localized = pageText(text);
+    text = localized.c_str();
+  }
   size_t additional = strlen(text);
   for(const auto &item : values) additional += item.value.length();
   pageReserve(out, additional);

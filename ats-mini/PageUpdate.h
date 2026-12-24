@@ -3,26 +3,27 @@
 
 #include <Arduino.h>
 
-static const char pageUpdateTitle[] PROGMEM = "ATS-Mini Update";
+static const char pageUpdateTitle[] PROGMEM = "Update";
 
-static const char pageUpdate[] PROGMEM = R"HTML(<H1>{{title}}</H1>
-{{{navigation}}}
+static const char pageUpdate[] PROGMEM = R"HTML({{{navigation}}}
+<H1>{{title}}</H1>
 <TABLE COLUMNS="1">
   <TR><TD CLASS="CENTER">{{message}}</TD></TR>
-  <TR><TH CLASS="HEADING">
-    <FORM METHOD="POST" ACTION="/update">
-      <BUTTON TYPE="SUBMIT" NAME="action" VALUE="{{action}}" STYLE="padding: 0.5em 2em;" {{disabled}}>{{button}}</BUTTON>
-    </FORM>
-  </TH></TR>
   <TR><TD CLASS="CENTER">
-    <DETAILS><SUMMARY>Manual upload</SUMMARY>
+    <FORM METHOD="POST" ACTION="/update">
+      <BUTTON TYPE="SUBMIT" NAME="action" VALUE="{{action}}" {{disabled}}>{{button}}</BUTTON>
+    </FORM>
+    <SMALL>[[Installiert die offizielle Firmware und ersetzt diese angepasste Version.|Installs the official firmware and replaces this modified version.]]</SMALL>
+  </TD></TR>
+  <TR><TD CLASS="CENTER">
+    <DETAILS><SUMMARY>[[Von Hand hochladen|Manual upload]]</SUMMARY>
       <FORM METHOD="POST" ACTION="/update/upload" ENCTYPE="multipart/form-data" ONSUBMIT="this.elements.size.value=this.elements.firmware.files[0].size;this.querySelector('button').disabled=true;">
         <!-- Size must precede the file for the first upload callback. -->
         <INPUT TYPE="HIDDEN" NAME="size">
-        <P><INPUT TYPE="FILE" NAME="firmware" ARIA-LABEL="Firmware file" ACCEPT=".bin" REQUIRED {{disabled}}></P>
-        <SMALL>Use the <CODE>-ota.bin</CODE> or <CODE>ats-mini.ino.bin</CODE> for your receiver variant.</SMALL>
-        <DIV CLASS="HEADING" STYLE="padding: 0.5em; margin-top: 1em;">
-          <BUTTON TYPE="SUBMIT" STYLE="padding: 0.5em 2em;" {{disabled}}>Upload</BUTTON>
+        <P><INPUT TYPE="FILE" NAME="firmware" ARIA-LABEL="[[Firmware-Datei|Firmware file]]" ACCEPT=".bin" REQUIRED {{disabled}}></P>
+        <SMALL>[[Nimm die Datei <CODE>-ota.bin</CODE> oder <CODE>ats-mini.ino.bin</CODE>, die zu deinem Radio passt.|Use the <CODE>-ota.bin</CODE> or <CODE>ats-mini.ino.bin</CODE> for your receiver variant.]]</SMALL>
+        <DIV STYLE="margin: 1em 0;">
+          <BUTTON TYPE="SUBMIT" {{disabled}}>[[Hochladen|Upload]]</BUTTON>
         </DIV>
       </FORM>
     </DETAILS>

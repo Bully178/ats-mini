@@ -3,39 +3,49 @@
 
 #include <Arduino.h>
 
-static const char pageMemoryTitle[] PROGMEM = "ATS-Mini Memory";
+static const char pageMemoryTitle[] PROGMEM = "[[Senderspeicher|Memory]]";
 
 static const char pageMemory[] PROGMEM = R"HTML(<STYLE>
-  TABLE.MEMORY { border-collapse: collapse; margin-bottom: 1em; }
+  TABLE.MEMORY { padding: 4px 8px; }
   .MEMORY TH, .MEMORY TD { padding: 0.5em 0.125em; }
-  .MEMORY THEAD TH { background-color: #80A0FF; text-align: left; font-size: 0.75em; }
-  .MEMORY TBODY TR:nth-child(even) { background-color: #EDF2FF; }
-  .MEMORY INPUT, .MEMORY SELECT { box-sizing: border-box; min-width: 0; width: auto; padding: 0.4em 0.1em; font: inherit; }
+  .MEMORY THEAD TH { color: var(--accent); font-size: 0.8em; }
+  .MEMORY TBODY TH { padding-top: 14px; color: var(--soft); font-weight: normal; }
+  .MEMORY INPUT, .MEMORY SELECT { min-width: 0; min-height: 42px; width: auto; padding: 8px 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
   .MEMORY INPUT { width: 100%; }
   .MEMORY INPUT[data-field=freq] { max-width: 12ch; text-align: right; font-variant-numeric: tabular-nums; }
   .MEMORY .MOVE { white-space: nowrap; }
-  .MEMORY .MOVE BUTTON { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 26px; min-width: 0; min-height: 32px; padding: 0; font-size: 1em; }
+  .MEMORY .MOVE BUTTON { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 30px; min-width: 0; min-height: 36px; padding: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 1em; }
   .MEMORY-NAV, #memory-status, .MEMORY-HELP { max-width: 768px; margin: 1em auto; padding: 0 0.5em; box-sizing: border-box; }
   .MEMORY-NAV { display: flex; gap: 1em; align-items: center; }
   .MEMORY-NAV BUTTON { min-width: 72px; min-height: 44px; padding: 0.5em 1em; font: inherit; }
   #memory-status, .MEMORY-STATE { font-size: 0.9em; }
   #memory-status:empty { display: none; }
   @media (max-width: 600px) {
-    .MEMORY INPUT[data-field=name] { max-width: 10ch; }
+    .MEMORY THEAD { display: none; }
+    .MEMORY TBODY { display: block; }
+    .MEMORY TR { display: grid; grid-template-columns: 2em 1fr 5.5em 5em; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .MEMORY TH, .MEMORY TD { padding: 0; }
+    .MEMORY TBODY TH { padding-top: 10px; }
+    .MEMORY SELECT, .MEMORY INPUT[data-field=freq] { width: 100%; max-width: none; }
+    .MEMORY TD:nth-child(4) { grid-area: 2 / 2; }
+    .MEMORY TD:nth-child(5) { grid-area: 1 / 4; }
+    .MEMORY TD:nth-child(6) { grid-area: 2 / 3 / auto / span 2; }
+    .MEMORY .MOVE BUTTON { width: 42px; min-height: 42px; }
   }
 </STYLE>
-<H1>{{title}}</H1>
 {{{navigation}}}
-<P CLASS="MEMORY-HELP">Edit frequencies in Hz (0 clears a slot). Names: up to 9 printable ASCII characters.
-Use the up/down buttons to reorder slots. Press Save to apply changes.</P>
+<H1>{{title}}</H1>
+<P CLASS="MEMORY-HELP">[[Frequenz in Hz eintragen: 101,2 MHz sind 101200000. 0 leert den Platz. Namen haben bis zu 9 Zeichen ohne Umlaute.
+Mit den Pfeilen änderst du die Reihenfolge. Erst „Speichern“ übernimmt alles.|Edit frequencies in Hz (0 clears a slot). Names: up to 9 printable ASCII characters.
+Use the up/down buttons to reorder slots. Press Save to apply changes.]]</P>
 <FORM ID="memories" METHOD="post" ACTION="/memory" AUTOCOMPLETE="on" ONINPUT="changed()">
   {{{toolbar}}}
   <P ID="memory-status" ROLE="status"></P>
   <INPUT TYPE="file" ID="memory-file" ACCEPT=".json,application/json" HIDDEN>
   <TABLE CLASS="MEMORY">
     <THEAD><TR>
-      <TH SCOPE="col" ARIA-LABEL="Slot">#</TH><TH SCOPE="col">Name</TH><TH SCOPE="col">Band</TH>
-      <TH SCOPE="col">Frequency (Hz)</TH><TH SCOPE="col">Mode</TH><TH SCOPE="col">Move</TH>
+      <TH SCOPE="col" ARIA-LABEL="[[Platz|Slot]]">#</TH><TH SCOPE="col">Name</TH><TH SCOPE="col">Band</TH>
+      <TH SCOPE="col">[[Frequenz (Hz)|Frequency (Hz)]]</TH><TH SCOPE="col">[[Art|Mode]]</TH><TH SCOPE="col">[[Lage|Move]]</TH>
     </TR></THEAD>
     <TBODY>{{{rows}}}</TBODY>
   </TABLE>
@@ -55,20 +65,20 @@ const read = () => rows.map(row => Object.fromEntries(fields.map(field =>
   [field, field === 'freq' ? Number(cell(row, field).value) : cell(row, field).value])));
 
 function changed() {
-  form.querySelectorAll('.MEMORY-STATE').forEach(label => label.textContent = 'Unsaved changes');
+  form.querySelectorAll('.MEMORY-STATE').forEach(label => label.textContent = '[[Noch nicht gespeichert|Unsaved changes]]');
   status.textContent = '';
 }
 
 function validateImport(data) {
   if(!Array.isArray(data) || data.length !== rows.length)
-    throw Error('The file must contain exactly ' + rows.length + ' memory slots.');
+    throw Error('[[Die Datei muss genau |The file must contain exactly ]]' + rows.length + '[[ Plätze enthalten.| memory slots.]]');
   return data.map((m, i) => {
     const name = m?.name === undefined ? '' : m.name;
     if(!m || !bandNames.includes(m.band) ||
        !modeNames.includes(m.mode) ||
        typeof name !== 'string' || !/^[\x20-\x7e]{0,9}$/.test(name) ||
        !Number.isInteger(m.freq) || m.freq < 0 || m.freq > 4294967295)
-      throw Error('Slot ' + (i + 1) + ': invalid memory.');
+      throw Error('[[Platz |Slot ]]' + (i + 1) + '[[ ist ungültig.|: invalid memory.]]');
     return {band: m.band, freq: m.freq, mode: m.mode, name};
   });
 }
@@ -91,11 +101,11 @@ function exportMemories() {
 file.addEventListener('change', async () => {
   if(!file.files.length) return;
   try {
-    if(file.files[0].size > 65536) throw Error('The memory file is too large.');
+    if(file.files[0].size > 65536) throw Error('[[Die Datei ist zu groß.|The memory file is too large.]]');
     const data = validateImport(JSON.parse(await file.files[0].text()));
     rows.forEach((row, i) => fields.forEach(field => cell(row, field).value = data[i][field]));
     changed();
-  } catch(error) { status.textContent = 'Import failed: ' + error.message; }
+  } catch(error) { status.textContent = '[[Import fehlgeschlagen: |Import failed: ]]' + error.message; }
   file.value = '';
 });
 
@@ -118,25 +128,22 @@ function moveRow(button, direction) {
 static const char pageMemoryToolbar[] PROGMEM = R"HTML(<DIV CLASS="MEMORY-NAV">
     <A HREF="#" ONCLICK="exportMemories(); return false;">Export</A>
     <A HREF="#memory-file" ONCLICK="file.click(); return false;">Import</A>
-    <BUTTON TYPE="submit">Save</BUTTON><SPAN CLASS="MEMORY-STATE" ROLE="status"></SPAN>
+    <BUTTON TYPE="submit">[[Speichern|Save]]</BUTTON><SPAN CLASS="MEMORY-STATE" ROLE="status"></SPAN>
   </DIV>)HTML";
 
 static const char pageMemoryRow[] PROGMEM = R"HTML(<TR>
   <TH SCOPE="row">{{slot}}</TH>
   <TD><INPUT DATA-FIELD="name" NAME="name{{index}}" VALUE="{{name}}" ARIA-LABEL="Name" SIZE="9" MAXLENGTH="9" PATTERN="[ -~]{0,9}"></TD>
   <TD><SELECT DATA-FIELD="band" NAME="band{{index}}" ARIA-LABEL="Band"><OPTION VALUE=""></OPTION>{{{bands}}}</SELECT></TD>
-  <TD><INPUT DATA-FIELD="freq" NAME="freq{{index}}" VALUE="{{frequency}}" ARIA-LABEL="Frequency in Hz" TYPE="number" MIN="0" MAX="4294967295" REQUIRED></TD>
-  <TD><SELECT DATA-FIELD="mode" NAME="mode{{index}}" ARIA-LABEL="Mode"><OPTION VALUE=""></OPTION>{{{modes}}}</SELECT></TD>
+  <TD><INPUT DATA-FIELD="freq" NAME="freq{{index}}" VALUE="{{frequency}}" ARIA-LABEL="[[Frequenz in Hz|Frequency in Hz]]" TYPE="number" MIN="0" MAX="4294967295" REQUIRED></TD>
+  <TD><SELECT DATA-FIELD="mode" NAME="mode{{index}}" ARIA-LABEL="[[Betriebsart|Mode]]"><OPTION VALUE=""></OPTION>{{{modes}}}</SELECT></TD>
   <TD CLASS="MOVE">
-    <BUTTON TYPE="button" ONCLICK="moveRow(this, -1)" TITLE="Move up" ARIA-LABEL="Move slot {{slot}} up" {{up_disabled}}>&#8593;</BUTTON>
-    <BUTTON TYPE="button" ONCLICK="moveRow(this, 1)" TITLE="Move down" ARIA-LABEL="Move slot {{slot}} down" {{down_disabled}}>&#8595;</BUTTON>
+    <BUTTON TYPE="button" ONCLICK="moveRow(this, -1)" TITLE="[[Nach oben|Move up]]" ARIA-LABEL="[[Platz {{slot}} nach oben|Move slot {{slot}} up]]" {{up_disabled}}>&#8593;</BUTTON>
+    <BUTTON TYPE="button" ONCLICK="moveRow(this, 1)" TITLE="[[Nach unten|Move down]]" ARIA-LABEL="[[Platz {{slot}} nach unten|Move slot {{slot}} down]]" {{down_disabled}}>&#8595;</BUTTON>
   </TD>
 </TR>
 )HTML";
 
 static const char pageMemoryOption[] PROGMEM = R"HTML(<OPTION VALUE="{{value}}" {{selected}}>{{value}}</OPTION>)HTML";
-
-static const char pageMemoryError[] PROGMEM = R"HTML(<H1>{{title}}</H1>
-<P>Slot {{slot}}: {{error}} No changes saved. Use your browser's Back button to correct the table.</P>)HTML";
 
 #endif // PAGE_MEMORY_H

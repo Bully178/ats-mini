@@ -55,6 +55,10 @@ static bool webParseUTCDateTime(const String &text, uint32_t *epoch);
 
 static String webPage(const char *body, const char *title, std::initializer_list<PageValue> values,
                       std::initializer_list<PageFragment> fragments = {});
+static String webTranslate(const String &message);
+static String webNotice(const char *title, const String &message, const char *back);
+static void webError(AsyncWebServerRequest *request, int code, const String &message);
+static void webSetLanguage(AsyncWebServerRequest *request);
 static const String webRadioPage();
 static const String webMemoryPage();
 static const String webConfigPage();
@@ -108,9 +112,9 @@ static struct
 static const char *webScreenshotAcquire()
 {
   std::unique_lock<std::mutex> lock(screenshot.mutex);
-  if(screenshot.bmp) return "A screenshot download is already in progress.";
+  if(screenshot.bmp) return "[[Es wird schon ein Bildschirmfoto geladen.|A screenshot download is already in progress.]]";
   screenshot.bmp = (uint8_t *)heap_caps_malloc(BMP_FILE_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if(!screenshot.bmp) return "Unable to allocate screenshot buffer.";
+  if(!screenshot.bmp) return "[[Zu wenig Speicher für das Bildschirmfoto.|Unable to allocate screenshot buffer.]]";
   screenshot.state = screenshot.Pending;
 
   // Yield to the main loop, but do not hold up the async web task indefinitely.
@@ -123,7 +127,7 @@ static const char *webScreenshotAcquire()
   }
   if(screenshot.state == screenshot.Ready) return nullptr;
   screenshot.release();
-  return screenshot.state == screenshot.Pending ? "Receiver is busy. Try again." : "Unable to capture screenshot.";
+  return screenshot.state == screenshot.Pending ? "[[Das Radio ist beschäftigt. Versuche es noch einmal.|Receiver is busy. Try again.]]" : "[[Das Bildschirmfoto ist fehlgeschlagen.|Unable to capture screenshot.]]";
 }
 
 static void webScreenshotRelease()
@@ -254,6 +258,7 @@ void webInit()
   prefs.begin("network", true, STORAGE_PARTITION);
   loginUsername = prefs.getString("loginusername", "");
   loginPassword = prefs.getString("loginpassword", "");
+  pageEnglish = prefs.getBool("webenglish", true);
   prefs.end();
 
   static bool initialized = false;
@@ -281,15 +286,17 @@ void webInit()
   });
   server.on("/wifi", HTTP_POST, webSetWiFi);
 
+  server.on("/language", HTTP_POST, webSetLanguage);
+
   server.on("/screenshot.bmp", HTTP_GET, [] (AsyncWebServerRequest *request) {
     if(!webIsAuthenticated(request)) return request->requestAuthentication();
     if(const char *error = webScreenshotAcquire())
-      return request->send(503, "text/plain", error);
+      return webError(request, 503, error);
     AsyncWebServerResponse *response = request->beginResponse(200, "image/bmp", screenshot.bmp, BMP_FILE_SIZE);
     if(!response)
     {
       webScreenshotRelease();
-      return request->send(503, "text/plain", "Unable to start screenshot download.");
+      return webError(request, 503, "[[Das Bildschirmfoto konnte nicht gestartet werden.|Unable to start screenshot download.]]");
     }
     // The server closes the connection after the response; aborts release it too.
     request->onDisconnect(webScreenshotRelease);
@@ -320,7 +327,7 @@ void webInit()
   server.on("/update", HTTP_POST, [](AsyncWebServerRequest *request) {
     if(!webIsAuthenticated(request)) return request->requestAuthentication();
     if(!otaRequestLatest(request->hasParam("action", true) && request->getParam("action", true)->value() == "install"))
-      return webUpdatePage(request, {OTA_FAILED, "An update is already in progress."}, 409);
+      return webUpdatePage(request, {OTA_FAILED, "[[Es läuft schon ein Update.|An update is already in progress.]]"}, 409);
     request->redirect("/update");
   });
 
@@ -339,15 +346,15 @@ static void webUploadFirmware(AsyncWebServerRequest *request, const String &file
   if(!index)
   {
     if(!filename.endsWith(".bin"))
-      return webUpdatePage(request, {OTA_FAILED, "Select a firmware .bin file."});
+      return webUpdatePage(request, {OTA_FAILED, "[[Bitte eine .bin-Datei mit der Firmware wählen.|Select a firmware .bin file.]]"});
     const auto *param = request->getParam("size", true);
-    if(!param) return webUpdatePage(request, {OTA_FAILED, "Invalid firmware size."});
+    if(!param) return webUpdatePage(request, {OTA_FAILED, "[[Ungültige Dateigröße.|Invalid firmware size.]]"});
     size_t imageSize = strtoul(param->value().c_str(), nullptr, 10);
     // Round-trip the number to reject signs, whitespace, suffixes, and overflow.
     if(!imageSize || imageSize > request->contentLength() || String(imageSize) != param->value())
-      return webUpdatePage(request, {OTA_FAILED, "Invalid firmware size."});
+      return webUpdatePage(request, {OTA_FAILED, "[[Ungültige Dateigröße.|Invalid firmware size.]]"});
     if(!otaBegin(imageSize))
-      return webUpdatePage(request, {OTA_FAILED, "An update is already in progress."}, 409);
+      return webUpdatePage(request, {OTA_FAILED, "[[Es läuft schon ein Update.|An update is already in progress.]]"}, 409);
     request->client()->setRxTimeout(15);
     request->onDisconnect([]() { otaEndUpload(); });
   }
@@ -360,7 +367,7 @@ static void webUploadFirmwareComplete(AsyncWebServerRequest *request)
   if(!webIsAuthenticated(request)) return request->requestAuthentication();
   if(request->getResponse()) return; // Preserve an upload error queued above.
   if(!request->hasParam("firmware", true, true))
-    return webUpdatePage(request, {OTA_FAILED, "No complete firmware uploaded."});
+    return webUpdatePage(request, {OTA_FAILED, "[[Die Firmware wurde nicht vollständig hochgeladen.|No complete firmware uploaded.]]"});
   otaFinish();
   webUpdatePage(request);
 }
@@ -460,7 +467,7 @@ void webSetConfig(AsyncWebServerRequest *request)
   int utcOffset, themeIndex;
   int ampClass = -1;
   if(request->hasParam("ampclass", true) && !webConfigNumber(request, "ampclass", ampClass, ampClassFixedD ? 1 : 0, 1))
-    return request->send(400, "text/plain", "Invalid amplifier class.");
+    return webError(request, 400, "[[Ungültige Verstärker-Klasse.|Invalid amplifier class.]]");
 
   if(!webConfigNumber(request, "uilayout", layout, 0, getTotalUILayouts() - 1) ||
      !webConfigNumber(request, "fmregion", region, 0, getTotalFMRegions() - 1) ||
@@ -477,11 +484,11 @@ void webSetConfig(AsyncWebServerRequest *request)
      !webConfigNumber(request, "rds", rds, 0, getTotalRDSModes() - 1) ||
      !webConfigNumber(request, "utcoffset", utcOffset, 0, getTotalUTCOffsets() - 1) ||
      !webConfigNumber(request, "theme", themeIndex, 0, getTotalThemes() - 1))
-    return request->send(400, "text/plain", "Invalid configuration value. Reload the Config page and try again.");
+    return webError(request, 400, "[[Ein Wert ist ungültig. Lade die Einstellungen neu und versuche es noch einmal.|Invalid configuration value. Reload the Config page and try again.]]");
 
   auto *nameParam = request->getParam("receivername", true);
   if(nameParam && !receiverNameValid(nameParam->value()))
-    return request->send(400, "text/plain", "Use up to 16 ASCII letters, digits, spaces or hyphens for the receiver name. Start and end with a letter or digit.");
+    return webError(request, 400, "[[Der Name des Radios darf bis zu 16 Buchstaben, Ziffern, Leerzeichen oder Bindestriche haben, keine Umlaute. Er beginnt und endet mit einem Buchstaben oder einer Ziffer.|Use up to 16 ASCII letters, digits, spaces or hyphens for the receiver name. Start and end with a letter or digit.]]");
 
   float factor = 0; // Preserve the current or pending factor on an ordinary save.
   if(request->hasParam("batteryvoltage", true))
@@ -494,10 +501,10 @@ void webSetConfig(AsyncWebServerRequest *request)
       double volts = strtod(value.c_str(), &end);
       if(errno == ERANGE || end != value.c_str() + value.length() ||
          !(volts == 0 || (volts >= 3.0 && volts <= 4.2)))
-        return request->send(400, "text/plain", "Enter 3.00 to 4.20 V to calibrate or 0 to restore the default.");
+        return webError(request, 400, "[[Zum Abgleich 3.00 bis 4.20 V eintragen oder 0 für den Standard.|Enter 3.00 to 4.20 V to calibrate or 0 to restore the default.]]");
       factor = volts == 0 ? DEFAULT_BATTERY_FACTOR : batteryCalibrationFactor(volts);
       if(!factor)
-        return request->send(400, "text/plain", "Battery ADC reading is out of range.");
+        return webError(request, 400, "[[Der Messwert vom Akku liegt außerhalb des Bereichs.|Battery ADC reading is out of range.]]");
     }
   }
 
@@ -510,7 +517,7 @@ void webSetConfig(AsyncWebServerRequest *request)
     if(dateTime != "")
     {
       if(!webParseUTCDateTime(dateTime, &epoch))
-        return request->send(400, "text/plain", "Date/time must use the YYYY-mm-dd HH:MM:SS format and contain a valid UTC date and time.");
+        return webError(request, 400, "[[Datum und Zeit bitte als JJJJ-MM-TT HH:MM:SS in UTC eintragen.|Date/time must use the YYYY-mm-dd HH:MM:SS format and contain a valid UTC date and time.]]");
       setClock = true;
     }
   }
@@ -522,29 +529,30 @@ void webSetConfig(AsyncWebServerRequest *request)
   {
     SplashUploadState *state = static_cast<SplashUploadState *>(request->_tempObject);
     if(state && state->tooLarge)
-      return request->send(413, "text/plain", "The splash image must not exceed 512 KB.");
+      return webError(request, 413, "[[Das Startbild darf höchstens 512 KB groß sein.|The splash image must not exceed 512 KB.]]");
 
     if(!upload->value().endsWith(".png"))
-      return request->send(400, "text/plain", "The splash image filename must end in .png.");
+      return webError(request, 400, "[[Das Startbild muss eine PNG-Datei sein.|The splash image filename must end in .png.]]");
 
     if(!LittleFS.exists(SPLASH_TEMP_PATH))
-      return request->send(500, "text/plain", "The splash image could not be stored.");
+      return webError(request, 500, "[[Das Startbild konnte nicht gespeichert werden.|The splash image could not be stored.]]");
 
     String error = splashValidate();
     if(!error.isEmpty())
-      return request->send(400, "text/plain", error);
+      return webError(request, 400, "[[Das Startbild muss ein gültiges PNG mit " + String(spr.width()) + "x" +
+                      String(spr.height()) + " Punkten sein.|" + error + "]]");
   }
 
   if(nameParam && !prefsSaveReceiverName(nameParam->value()))
-    return request->send(500, "text/plain", "Could not save the receiver name.");
+    return webError(request, 500, "[[Der Name des Radios konnte nicht gespeichert werden.|Could not save the receiver name.]]");
 
   if((deleteSplash && LittleFS.exists(SPLASH_PATH) && !LittleFS.remove(SPLASH_PATH)) ||
      (installSplash && !LittleFS.rename(SPLASH_TEMP_PATH, SPLASH_PATH)))
   {
-    String error = deleteSplash? "The splash image could not be deleted." : "The splash image could not be installed.";
-    if(nameParam) error += " The receiver name was saved.";
-    error += " Other settings were not applied.";
-    return request->send(500, "text/plain", error);
+    String error = deleteSplash? "[[Das Startbild konnte nicht gelöscht werden.|The splash image could not be deleted.]]" : "[[Das Startbild konnte nicht übernommen werden.|The splash image could not be installed.]]";
+    if(nameParam) error += "[[ Der Name des Radios wurde gespeichert.| The receiver name was saved.]]";
+    error += "[[ Die übrigen Einstellungen wurden nicht übernommen.| Other settings were not applied.]]";
+    return webError(request, 500, error);
   }
 
   {
@@ -588,10 +596,10 @@ static void webSetWiFi(AsyncWebServerRequest *request)
 
   int wifiMode;
   if(!webConfigNumber(request, "wifimode", wifiMode, 0, getTotalWiFiModes() - 1))
-    return request->send(400, "text/plain", "Invalid Wi-Fi mode.");
+    return webError(request, 400, "[[Ungültige WLAN-Betriebsart.|Invalid Wi-Fi mode.]]");
   const auto *apParam = request->getParam("appassword", true);
   if(apParam && !apPasswordValid(apParam->value()))
-    return request->send(400, "text/plain", "The access point password needs 8 to 24 characters without spaces. Leave it empty for an open network.");
+    return webError(request, 400, "[[Das WLAN-Passwort braucht 8 bis 24 Zeichen ohne Leerzeichen und Umlaute. Leer bedeutet offenes WLAN.|The access point password needs 8 to 24 characters without spaces. Leave it empty for an open network.]]");
 
   // The main task may be saving through the global object at the same time.
   Preferences prefs;
@@ -614,7 +622,7 @@ static void webSetWiFi(AsyncWebServerRequest *request)
     if(prefs.putString("appassword", apParam->value()) != apParam->value().length())
     {
       prefs.end();
-      return request->send(500, "text/plain", "Could not save the access point password.");
+      return webError(request, 500, "[[Das WLAN-Passwort konnte nicht gespeichert werden.|Could not save the access point password.]]");
     }
     apChanged = wifiModeIdx == NET_AP_ONLY || wifiModeIdx == NET_AP_CONNECT;
   }
@@ -648,9 +656,12 @@ static void webSetWiFi(AsyncWebServerRequest *request)
   if(wifiMode != wifiModeIdx || apChanged)
   {
     // Finish the response before switching off or reconfiguring its network.
-    AsyncWebServerResponse *response = request->beginResponse(200, "text/plain",
-      "Settings saved. Wi-Fi is restarting. Reconnect to the receiver, using its new password if you changed it. "
-      "Off and Sync Only do not provide a web interface.");
+    AsyncWebServerResponse *response = request->beginResponse(200, "text/html",
+      webNotice("[[Gespeichert|Saved]]",
+        "[[Das WLAN des Radios startet neu. Verbinde dich danach wieder, bei einem geänderten Passwort mit dem neuen. "
+        "Bei Off und Sync Only ist diese Seite nicht erreichbar."
+        "|Wi-Fi is restarting. Reconnect to the receiver, using its new password if you changed it. "
+        "Off and Sync Only do not provide a web interface.]]", "/wifi"));
     response->addHeader("Connection", "close");
     request->onDisconnect([wifiMode]() { pendingWiFiMode.store(wifiMode); });
     request->send(response);
@@ -679,7 +690,7 @@ static String webPage(const char *body, const char *title, std::initializer_list
 {
   String page;
   pageReserve(page, sizeof(pageStart) + strlen(title) + strlen(body) + sizeof(pageEnd) + 64);
-  pageAppend(page, pageStart, {{"title", title}});
+  pageAppend(page, pageStart, {{"title", pageText(title)}});
   pageAppend(page, body, values, fragments);
   pageReserve(page, sizeof(pageEnd) + 64);
   // Snapshot after allocating the page, before the HTTP response copies it.
@@ -695,6 +706,96 @@ static String webPage(const char *body, const char *title, std::initializer_list
   return page;
 }
 
+// Update and patch messages come from modules that also write to the display,
+// which stays English. Translate them here; unknown messages pass unchanged.
+static String webTranslate(const String &message)
+{
+  static const struct { const char *english, *german; } messages[] =
+  {
+    {"Update canceled.", "Update abgebrochen."},
+    {"Upload interrupted.", "Das Hochladen wurde unterbrochen."},
+    {"Missing OTA metadata; use USB.", "Das ist keine passende Firmware-Datei. Bitte per USB aufspielen."},
+    {"Incompatible firmware; use USB.", "Die Firmware passt nicht. Bitte per USB aufspielen."},
+    {"Wrong firmware variant; select the matching image.", "Falsche Variante für dieses Radio."},
+    {"Firmware exceeds the declared size.", "Die Datei ist größer als angegeben."},
+    {"Unable to start update.", "Das Update konnte nicht gestartet werden."},
+    {"Firmware is incomplete.", "Die Firmware ist unvollständig."},
+    {"Update failed.", "Das Update ist fehlgeschlagen."},
+    {"DONE! Rebooting...", "Fertig! Das Radio startet neu."},
+    {"Checking for updates...", "Suche nach Updates..."},
+    {"Update requested...", "Update angefordert..."},
+    {"Connecting to GitHub...", "Verbinde mit GitHub..."},
+    {"Already up to date.", "Schon auf dem neuesten Stand."},
+    {"Connect Wi-Fi first.", "Bitte zuerst mit dem WLAN verbinden."},
+    {"Set the clock before updating.", "Bitte zuerst die Uhr stellen."},
+    {"Unable to connect to GitHub.", "GitHub ist nicht erreichbar."},
+    {"Unable to find the latest release.", "Die neueste Version wurde nicht gefunden."},
+    {"Unexpected release version.", "Unerwartete Versionsnummer."},
+    {"Unable to start firmware download.", "Der Download konnte nicht gestartet werden."},
+    {"Release has no matching OTA file.", "Für dieses Radio gibt es keine passende Datei."},
+    {"Firmware download failed.", "Der Download ist fehlgeschlagen."},
+    {"Invalid firmware download size.", "Der Download hat eine ungültige Größe."},
+    {"Not enough PSRAM for update.", "Zu wenig Speicher für das Update."},
+    {"Firmware download interrupted.", "Der Download wurde unterbrochen."},
+    {"Firmware download timed out.", "Der Download hat zu lange gedauert."},
+    {"Patch storage is unavailable.", "Der Patch-Speicher ist nicht verfügbar."},
+    {"Another patch request is in progress.", "Ein anderer Patch wird gerade bearbeitet."},
+    {"Select another patch set before editing this slot.", "Wähle zuerst einen anderen Satz, bevor du diesen änderst."},
+    {"This patch slot is empty.", "Dieser Satz ist leer."},
+    {"Invalid patch slot.", "Ungültiger Patch-Satz."},
+    {"Invalid patch slot or mode.", "Ungültiger Satz oder ungültige Betriebsart."},
+    {"Cannot create the patch file. Check free storage.", "Die Patch-Datei konnte nicht angelegt werden. Ist noch Speicher frei?"},
+    {"Incomplete or unexpected patch upload.", "Der Patch kam unvollständig an."},
+    {"Invalid patch structure or file exceeds 32 KiB.", "Der Patch ist ungültig oder größer als 32 KiB."},
+    {"Could not write patch data. Check free storage.", "Der Patch konnte nicht gespeichert werden. Ist noch Speicher frei?"},
+    {"Incomplete patch or missing trailer.", "Der Patch ist unvollständig."},
+    {"Upload one complete .bin patch.", "Bitte einen vollständigen .bin-Patch hochladen."},
+    {"Could not install patch. Check free storage and try again.", "Der Patch konnte nicht übernommen werden. Ist noch Speicher frei?"},
+    {"Could not delete all patches. Try again.", "Nicht alle Patches konnten gelöscht werden. Versuche es noch einmal."},
+  };
+  static const char failed[] = "Failed: ";
+  if(!pageEnglish)
+  {
+    if(message.startsWith(failed)) return "Fehler: " + webTranslate(message.substring(sizeof(failed) - 1));
+    for(const auto &item : messages)
+      if(message == item.english) return item.german;
+  }
+  return pageText(message.c_str());
+}
+
+// Title and message are our own texts, never user input.
+static String webNotice(const char *title, const String &message, const char *back)
+{
+  return webPage(pageNotice, title, {
+    {"title", pageText(title)}, {"message", webTranslate(message)}, {"back", back}
+  }, {
+    {"navigation", [&](String &out) { webNavigation(out, back); }}
+  });
+}
+
+static void webError(AsyncWebServerRequest *request, int code, const String &message)
+{
+  request->send(code, "text/html", webNotice("[[Das hat nicht geklappt|That did not work]]", message, "/"));
+}
+
+static void webSetLanguage(AsyncWebServerRequest *request)
+{
+  if(!webIsAuthenticated(request)) return request->requestAuthentication();
+  const auto *language = request->getParam("language", true);
+  const auto *page = request->getParam("page", true);
+  if(language && (language->value() == "en" || language->value() == "de"))
+  {
+    pageEnglish = language->value() == "en";
+    // The main task may be saving through the global object at the same time.
+    Preferences prefs;
+    prefs.begin("network", false, STORAGE_PARTITION);
+    prefs.putBool("webenglish", pageEnglish);
+    prefs.end();
+  }
+  // Return to the page the button was on, but only to one of our own.
+  request->redirect(webNavigationPath(page? page->value().c_str() : "/"));
+}
+
 static float webBatteryVoltage()
 {
   float factor;
@@ -705,19 +806,54 @@ static float webBatteryVoltage()
   return batteryMonitor(factor);
 }
 
+// The main task may rewrite these buffers meanwhile, so copy a bounded number of
+// characters and keep only what is known to be printable.
+static String webReceiverText(const char *text, size_t limit, bool multiline = false)
+{
+  String out;
+  bool schedule = false;
+  for(size_t i = 0; i < limit; i++)
+  {
+    const unsigned char c = text[i];
+    // Radio text lines end with one NUL, the whole text with two.
+    if(!c && (!multiline || !i || !text[i + 1])) break;
+    if(c == 0xFF && !i) { schedule = true; continue; } // Marks schedule names
+    // German letters in the RDS character set (EN 50067, Annex E)
+    const char *letter = nullptr;
+    if(!schedule) switch(c)
+    {
+      case 0x82: letter = "é"; break;
+      case 0x8D: letter = "ß"; break;
+      case 0x91: letter = "ä"; break;
+      case 0x97: letter = "ö"; break;
+      case 0x99: letter = "ü"; break;
+      case 0xD1: letter = "Ä"; break;
+      case 0xD7: letter = "Ö"; break;
+      case 0xD9: letter = "Ü"; break;
+    }
+    if(letter) out += letter;
+    else out += c >= 0x20 && c <= 0x7e? (char)c : ' ';
+  }
+  out.trim();
+  return out;
+}
+
 static const String webRadioPage()
 {
   String ip = "";
   String ssid = "";
-  String receiverTime = "Not synchronized";
+  String receiverTime = pageText("[[Nicht gestellt|Not synchronized]]");
   int offsetMinutes = getCurrentUTCOffset() * 15;
   int offsetMagnitude = abs(offsetMinutes);
   char utcOffset[10];
   snprintf(utcOffset, sizeof(utcOffset), "UTC%c%02d:%02d",
            offsetMinutes < 0? '-' : '+', offsetMagnitude / 60, offsetMagnitude % 60);
   String freq = currentMode == FM?
-    String(currentFrequency / 1000000.0) + "MHz "
-  : String(currentFrequency / 1000.0) + "kHz ";
+    String(currentFrequency / 1000000.0)
+  : String(currentFrequency / 1000.0, isSSB()? 2 : 0);
+  const float voltage = webBatteryVoltage();
+  String voltageText = String(voltage);
+  if(!pageEnglish) { freq.replace('.', ','); voltageText.replace('.', ','); }
 
   if(clockAvailable())
   {
@@ -727,7 +863,7 @@ static const String webRadioPage()
     char text[20];
 
     strftime(text, sizeof(text),
-             clockGetDate(NULL, NULL, NULL, NULL)? "%Y-%m-%d %H:%M:%S" : "%H:%M:%S",
+             clockGetDate(NULL, NULL, NULL, NULL)? (pageEnglish? "%Y-%m-%d %H:%M:%S" : "%d.%m.%Y %H:%M:%S") : "%H:%M:%S",
              &fields);
 
     receiverTime = text;
@@ -747,12 +883,13 @@ static const String webRadioPage()
   }
 
   return webPage(pageStatus, pageStatusTitle, {
-    {"title", pageStatusTitle},
+    {"title", pageText(pageStatusTitle)},
     {"ip", ip}, {"ssid", ssid},
     {"mac", String(getMACAddress())}, {"version", String(getVersion(true))},
     {"time", receiverTime}, {"band", getCurrentBand()->bandName},
-    {"frequency", freq}, {"mode", bandModeDesc[currentMode]},
-    {"rssi", String(rssi)}, {"snr", String(snr)}, {"battery", String(webBatteryVoltage())}
+    {"frequency", freq}, {"unit", currentMode == FM? "MHz" : "kHz"}, {"mode", bandModeDesc[currentMode]},
+    {"station", webReceiverText(getStationName(), 48)}, {"radiotext", webReceiverText(getRadioText(), 98, true)},
+    {"rssi", String(rssi)}, {"snr", String(snr)}, {"battery", String(voltage)}, {"battery_text", voltageText}
   }, {
     {"navigation", [](String &out) { webNavigation(out, "/"); }}
   });
@@ -764,7 +901,7 @@ static void webSetMemories(AsyncWebServerRequest *request)
 
   // Validate a complete replacement before modifying any live slots.
   Memory *pending = static_cast<Memory *>(ps_calloc(getTotalMemories(), sizeof(Memory)));
-  if(!pending) return request->send(503, "text/plain", "Not enough memory to save the slots.");
+  if(!pending) return webError(request, 503, "[[Zu wenig Speicher, um die Plätze zu sichern.|Not enough memory to save the slots.]]");
   const char *error = nullptr;
   int slot = 0;
   for(; slot<getTotalMemories() ; slot++)
@@ -776,28 +913,28 @@ static void webSetMemories(AsyncWebServerRequest *request)
     const auto *mode = request->getParam("mode" + suffix, true);
     if(!name || !band || !freq || !mode)
     {
-      error = "Missing slot fields.";
+      error = "[[Es fehlen Angaben.|Missing slot fields.]]";
       break;
     }
 
     Memory &mem = pending[slot];
     const String &label = name->value();
-    if(label.length() >= sizeof(mem.name)) error = "Names must be at most 9 characters.";
+    if(label.length() >= sizeof(mem.name)) error = "[[Der Name darf höchstens 9 Zeichen haben.|Names must be at most 9 characters.]]";
     for(size_t i=0 ; !error && i<label.length() ; i++)
       if((uint8_t)label[i]<0x20 || (uint8_t)label[i]>0x7e)
-        error = "Names must contain printable ASCII characters.";
+        error = "[[Der Name darf keine Umlaute oder Sonderzeichen enthalten.|Names must contain printable ASCII characters.]]";
     if(error) break;
     memcpy(mem.name, label.c_str(), label.length());
 
     const String &number = freq->value();
-    if(!number.length() || number.length()>10) error = "Invalid frequency in Hz.";
+    if(!number.length() || number.length()>10) error = "[[Ungültige Frequenz in Hz.|Invalid frequency in Hz.]]";
     uint64_t hz = 0;
     for(size_t i=0 ; !error && i<number.length() ; i++)
     {
-      if(number[i]<'0' || number[i]>'9') error = "Invalid frequency in Hz.";
+      if(number[i]<'0' || number[i]>'9') error = "[[Ungültige Frequenz in Hz.|Invalid frequency in Hz.]]";
       else hz = hz * 10 + number[i] - '0';
     }
-    if(hz>UINT32_MAX) error = "Frequency is out of range.";
+    if(hz>UINT32_MAX) error = "[[Die Frequenz liegt außerhalb des Bereichs.|Frequency is out of range.]]";
     if(error) break;
     mem.freq = hz;
 
@@ -809,7 +946,7 @@ static void webSetMemories(AsyncWebServerRequest *request)
         if(mode->value() == bandModeDesc[i]) mem.mode = i;
       if(mem.mode == 0xff)
       {
-        error = "Unknown mode.";
+        error = "[[Unbekannte Betriebsart.|Unknown mode.]]";
         break;
       }
     }
@@ -828,7 +965,7 @@ static void webSetMemories(AsyncWebServerRequest *request)
       if(!mem.freq && !band->value().length()) mem.band = 0;
       else
       {
-        error = "Frequency or mode does not match the band.";
+        error = "[[Frequenz oder Betriebsart passt nicht zum Band.|Frequency or mode does not match the band.]]";
         break;
       }
     }
@@ -837,10 +974,8 @@ static void webSetMemories(AsyncWebServerRequest *request)
   if(error)
   {
     free(pending);
-    return request->send(400, "text/html", webPage(pageMemoryError, pageMemoryTitle, {
-      {"title", pageMemoryTitle},
-      {"slot", String(slot + 1)}, {"error", error}
-    }));
+    return webError(request, 400, "[[Platz |Slot ]]" + String(slot + 1) + ": " + error +
+                    "[[ Es wurde nichts gespeichert.| No changes saved.]]");
   }
 
   setMemories(pending);
@@ -852,7 +987,7 @@ static void webSetMemories(AsyncWebServerRequest *request)
 static const String webMemoryPage()
 {
   return webPage(pageMemory, pageMemoryTitle, {
-    {"title", pageMemoryTitle}, {"toolbar", pageMemoryToolbar}
+    {"title", pageText(pageMemoryTitle)}, {"toolbar", pageText(pageMemoryToolbar)}
   }, {
     {"navigation", [](String &out) { webNavigation(out, "/memory"); }},
     {"rows", [](String &out) {
@@ -942,13 +1077,13 @@ const String webConfigPage()
   String nameNotice;
   if(nextName != receiverName)
   {
-    nameNotice = "After restart, open " + receiverHostname(nextName) + ".local.";
+    nameNotice = pageText("[[Nach dem Neustart erreichbar unter |After restart, open ]]") + receiverHostname(nextName) + ".local.";
     if(wifiModeIdx == NET_AP_ONLY || wifiModeIdx == NET_AP_CONNECT)
-      nameNotice += " Wi-Fi access point: " + nextName + ".";
+      nameNotice += pageText("[[ Name des WLANs: | Wi-Fi access point: ]]") + nextName + ".";
   }
 
   return webPage(pageConfig, pageConfigTitle, {
-    {"title", pageConfigTitle}, {"receiver_name", savedName}, {"name_notice", nameNotice},
+    {"title", pageText(pageConfigTitle)}, {"receiver_name", savedName}, {"name_notice", nameNotice},
     {"default_name", RECEIVER_NAME}, {"name_max", String(RECEIVER_NAME_MAX)},
     {"battery_voltage", String(webBatteryVoltage(), 2)},
     {"brightness", String(brightness)}, {"sleep_timer", String(sleepTimer)},
@@ -1016,7 +1151,7 @@ const String webConfigPage()
     }},
     {"splash", [](String &out) {
       if(LittleFS.exists(SPLASH_PATH)) pageAppend(out, pageSplash, {{"version", String(millis())}});
-      else out += "Not installed";
+      else out += pageText("[[Keins|Not installed]]");
     }}
   });
 }
@@ -1037,7 +1172,7 @@ static const String webWiFiPage()
   prefs.end();
 
   return webPage(pageWiFi, pageWiFiTitle, {
-    {"title", pageWiFiTitle},
+    {"title", pageText(pageWiFiTitle)},
     {"username", loginUsername}, {"password", loginPassword},
     {"appassword", apPassword}, {"ap_min", String(AP_PASSWORD_MIN)}, {"ap_max", String(AP_PASSWORD_MAX)},
     {"ssid1", ssid1}, {"pass1", pass1}, {"ssid2", ssid2}, {"pass2", pass2},
@@ -1059,10 +1194,10 @@ static void webUpdatePage(AsyncWebServerRequest *request, const OtaStatus &statu
   const bool available = status.phase == OTA_AVAILABLE;
   const char *refresh = complete? pageUpdateComplete : busy? pageUpdateBusy : "";
   const String page = webPage(pageUpdate, pageUpdateTitle, {
-    {"title", pageUpdateTitle},
-    {"message", status.message},
+    {"title", pageText(pageUpdateTitle)},
+    {"message", webTranslate(status.message)},
     {"action", available? "install" : "check"}, {"disabled", busy || complete? "DISABLED" : ""},
-    {"button", available? "Update" : "Check for updates"}, {"refresh", refresh}
+    {"button", available? String("Update") : pageText("[[Nach Updates suchen|Check for updates]]")}, {"refresh", refresh}
   }, {
     {"navigation", [](String &out) { webNavigation(out, "/update"); }}
   });
@@ -1086,7 +1221,7 @@ static PatchUpload *webPatchBegin(AsyncWebServerRequest *request)
   });
   if(!request->hasParam("slot", true) || !request->hasParam("action", true))
   {
-    state->error = "Missing patch slot or action.";
+    state->error = "[[Es fehlen Angaben zum Patch.|Missing patch slot or action.]]";
     return state;
   }
   String slot = request->getParam("slot", true)->value();
@@ -1094,7 +1229,7 @@ static PatchUpload *webPatchBegin(AsyncWebServerRequest *request)
   if(slot.length() != 1 || slot[0] < '0' || slot[0] > '3' ||
      action != "upload")
   {
-    state->error = "Invalid patch slot or action.";
+    state->error = "[[Ungültige Angaben zum Patch.|Invalid patch slot or action.]]";
     return state;
   }
   uint8_t mode = PATCH_MODE_COUNT;
@@ -1111,7 +1246,7 @@ static void webUploadPatch(AsyncWebServerRequest *request, const String &filenam
   if(!webIsAuthenticated(request) || request->getResponse()) return;
   if(filename.isEmpty() && index == 0 && len == 0 && final) return;
   PatchUpload *state = webPatchBegin(request);
-  if(!state) return request->send(503, "text/plain", "Not enough memory to process the patch set.");
+  if(!state) return webError(request, 503, "[[Zu wenig Speicher für den Patch.|Not enough memory to process the patch set.]]");
   if(state->error) return;
   if(index == 0)
   {
@@ -1119,7 +1254,7 @@ static void webUploadPatch(AsyncWebServerRequest *request, const String &filenam
     extension.toLowerCase();
     if(!extension.endsWith(".bin"))
     {
-      state->error = "Upload exactly one .bin patch file.";
+      state->error = "[[Bitte genau eine .bin-Datei hochladen.|Upload exactly one .bin patch file.]]";
       return;
     }
   }
@@ -1142,28 +1277,28 @@ static void webPatchesComplete(AsyncWebServerRequest *request)
     }
     const char *error = nullptr;
     String slot = request->hasParam("slot", true)? request->getParam("slot", true)->value() : "";
-    if(slot.length() != 1 || slot[0] < '1' || slot[0] > '3') error = "Invalid patch slot.";
+    if(slot.length() != 1 || slot[0] < '1' || slot[0] > '3') error = "[[Ungültiger Patch-Satz.|Invalid patch slot.]]";
     else patchesDelete(slot[0] - '0', error);
-    if(error) return request->send(400, "text/plain", error);
+    if(error) return webError(request, 400, error);
     return request->redirect("/patches");
   }
   if(!request->_tempObject)
   {
     if(!request->hasParam("slot", true) || !request->hasParam("action", true))
-      return request->send(400, "text/plain", "Missing patch slot or action.");
+      return webError(request, 400, "[[Es fehlen Angaben zum Patch.|Missing patch slot or action.]]");
     String slot = request->getParam("slot", true)->value();
     String action = request->getParam("action", true)->value();
     const char *error = nullptr;
-    if(slot.length() != 1 || slot[0] < '0' || slot[0] > '3') error = "Invalid patch slot.";
+    if(slot.length() != 1 || slot[0] < '0' || slot[0] > '3') error = "[[Ungültiger Patch-Satz.|Invalid patch slot.]]";
     else if(action == "select") patchesRequestSelection(slot[0] - '0', error);
-    else error = "Upload one complete .bin patch.";
-    if(error) return request->send(400, "text/plain", error);
+    else error = "[[Bitte einen vollständigen .bin-Patch hochladen.|Upload one complete .bin patch.]]";
+    if(error) return webError(request, 400, error);
     return request->redirect("/patches");
   }
   PatchUpload *state = static_cast<PatchUpload *>(request->_tempObject);
   state->finish();
   if(state->error)
-    return request->send(400, "text/plain", state->error);
+    return webError(request, 400, state->error);
   request->redirect("/patches");
 }
 
@@ -1174,7 +1309,7 @@ static void webPatchesPage(AsyncWebServerRequest *request)
   uint8_t selected;
   patchesSnapshot(selected, busy);
   const String page = webPage(pagePatches, pagePatchesTitle, {
-    {"title", pagePatchesTitle}, {"busy", busy? pagePatchesBusy : ""},
+    {"title", pageText(pagePatchesTitle)}, {"busy", busy? pageText(pagePatchesBusy) : String()},
     {"disabled", busy? "DISABLED" : ""}
   }, {
     {"navigation", [](String &out) { webNavigation(out, "/patches"); }},
@@ -1197,7 +1332,7 @@ static void webPatchesPage(AsyncWebServerRequest *request)
         {
           if(mode) installed += " · ";
           installed += patchModeNames[mode];
-          installed += (modes & (1U << mode))? ": uploaded" : ": Default";
+          installed += (modes & (1U << mode))? pageText("[[: eigener|: uploaded]]") : String(": Default");
         }
         pageAppend(out, pagePatchSet, {
           {"slot", String(slot)}, {"name", patchSetNames[slot]}, {"installed", installed}, {"disabled", disabled}
