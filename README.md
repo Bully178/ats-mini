@@ -18,6 +18,7 @@ Get the files from [the Releases page of this fork](https://github.com/Bully178/
 
 ### Please note
 
+* Developed as a hobby project with the help of an AI assistant (Claude). Feedback and code reviews are welcome.
 * Tested on a single ATS Mini V4 (OSPI). The QSPI and LILYGO T-Embed variants are untested.
 * The squelch, EiBi download and summer time changes have so far only been checked on a computer, not on a receiver.
 * **Back up your receiver first**, see [Recovery](https://esp32-si4732.github.io/ats-mini/recovery.html). Use it at your own risk.
