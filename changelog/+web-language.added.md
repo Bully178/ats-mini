@@ -1,1 +1,0 @@
-- The web interface is available in English and German. The receiver remembers the choice; the on-screen menu stays English.

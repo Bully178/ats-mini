@@ -12,8 +12,13 @@
 * An interrupted EiBi download keeps the previous schedule
 * The Wi-Fi web page no longer interferes with settings being saved
 
+### Download
+
+Get the files from [the Releases page of this fork](https://github.com/Bully178/ats-mini/releases) and follow the [flashing instructions](https://esp32-si4732.github.io/ats-mini/flash.html). Pick the variant that matches your receiver: a wrong one can damage it.
+
 ### Please note
 
+* Tested on a single ATS Mini V4 (OSPI). The QSPI and LILYGO T-Embed variants are untested.
 * The squelch, EiBi download and summer time changes have so far only been checked on a computer, not on a receiver.
 * **Back up your receiver first**, see [Recovery](https://esp32-si4732.github.io/ats-mini/recovery.html). Use it at your own risk.
 * `Settings -> Update FW` and the **Update** page install the official firmware and replace this version.

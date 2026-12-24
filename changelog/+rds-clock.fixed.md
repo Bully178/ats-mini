@@ -1,1 +1,0 @@
-- Changing the RDS mode no longer discards a clock that was set manually.

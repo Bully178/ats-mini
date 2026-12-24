@@ -1,1 +1,0 @@
-- Redesigned web interface for computers and phones, with light and dark colors. The Status page shows the station name, radio text and live readings.

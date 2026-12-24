@@ -1,1 +1,0 @@
-- Turning the encoder quickly from a frequency between two steps now always lands on the step grid.

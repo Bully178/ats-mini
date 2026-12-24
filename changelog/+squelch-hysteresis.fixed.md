@@ -1,1 +1,0 @@
-- Squelch no longer chatters when the signal hovers around the threshold.

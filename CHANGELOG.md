@@ -4,6 +4,29 @@ The user manual is available at <https://esp32-si4732.github.io/ats-mini/manual.
 
 <!-- towncrier release notes start -->
 
+## 2.51-mod1 (2026-12-24)
+
+
+### Added
+
+- Optional automatic EU summer time for the UTC+1 time zone, on the Config page. It is off by default.
+- Optional password for the receiver's own access point, on the Wi-Fi page. The receiver shows it for 10 seconds when AP Only starts.
+- The web interface is available in English and German. The receiver remembers the choice; the on-screen menu stays English.
+
+
+### Changed
+
+- Redesigned web interface for computers and phones, with light and dark colors. The Status page shows the station name, radio text and live readings.
+
+
+### Fixed
+
+- An interrupted EiBi download keeps the previous schedule and shows an error. The download gives up after 15 seconds without data.
+- Changing the RDS mode no longer discards a clock that was set manually.
+- Opening or saving the Wi-Fi page no longer interferes with settings and memories that are being saved at the same time.
+- Squelch no longer chatters when the signal hovers around the threshold.
+- Turning the encoder quickly from a frequency between two steps now always lands on the step grid.
+
 ## 2.51 (2026-12-19)
 
 
