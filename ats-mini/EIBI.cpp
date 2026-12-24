@@ -14,6 +14,7 @@
 
 #define EIBI_PATH "/schedules.bin"
 #define TEMP_PATH "/schedules.tmp"
+#define EIBI_TIMEOUT 15000 // Give up when no data arrives (ms)
 #ifndef EIBI_URL
 #define EIBI_URL  "http://eibispace.de/dx/eibi.txt"
 #endif
@@ -423,6 +424,8 @@ bool eibiLoadSchedule()
   int totalLen = http.getSize();
   int byteCnt, lineCnt, charCnt;
   char charBuf[200];
+  bool stored = true, timedOut = false;
+  uint32_t lastData = millis();
 
   for(byteCnt = charCnt = lineCnt = 0 ; http.connected() && (totalLen<0 || byteCnt<totalLen) ; )
   {
@@ -440,9 +443,15 @@ bool eibiLoadSchedule()
     int count = stream->read((uint8_t *)charBuf + charCnt, room);
     if(count<=0)
     {
+      if(millis() - lastData >= EIBI_TIMEOUT)
+      {
+        timedOut = true;
+        break;
+      }
       delay(1);
       continue;
     }
+    lastData = millis();
 
     // Consume the new bytes in place. After a newline, charCnt trails the read position.
     const int end = charCnt + count;
@@ -473,7 +482,7 @@ bool eibiLoadSchedule()
           if(eibiParseLine(p, entry))
           {
             // Write it to the output file
-            file.write((uint8_t*)&entry, sizeof(entry));
+            stored &= file.write((uint8_t*)&entry, sizeof(entry)) == sizeof(entry);
             lineCnt++;
 
             if(!(lineCnt & 31))
@@ -496,6 +505,15 @@ bool eibiLoadSchedule()
   // Done with file and HTTP connection
   file.close();
   http.end();
+
+  // Keep the previous schedule unless the new one arrived and was stored completely
+  const bool complete = totalLen<0? !timedOut : byteCnt==totalLen;
+  if(!complete || !stored || !lineCnt)
+  {
+    LittleFS.remove(TEMP_PATH);
+    statusShow(eibiMessage, !stored? "Failed writing local storage!" : "Incomplete! Old schedule kept.");
+    return(false);
+  }
 
   // Move new schedule to its permanent place
   LittleFS.remove(EIBI_PATH);

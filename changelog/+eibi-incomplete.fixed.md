@@ -1,0 +1,1 @@
+- An interrupted EiBi download keeps the previous schedule and shows an error. The download gives up after 15 seconds without data.
