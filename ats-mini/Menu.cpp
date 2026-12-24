@@ -328,7 +328,15 @@ const UTCOffset utcOffsets[] =
   { 14 * 4, "UTC+14" },
 };
 
-int8_t getCurrentUTCOffset() { return(utcOffsets[utcOffsetIdx].offset); }
+bool autoSummerTime = false; // Follow EU summer time while UTC+1 (CET) is selected
+
+int8_t getCurrentUTCOffset()
+{
+  int8_t offset = utcOffsets[utcOffsetIdx].offset;
+  if(autoSummerTime && offset == 1 * 4 && isEuSummerTime(time(NULL))) offset += 1 * 4;
+  return(offset);
+}
+
 int getTotalUTCOffsets() { return(ITEM_COUNT(utcOffsets)); }
 
 //
@@ -1039,7 +1047,7 @@ void doRDSMode(int16_t enc)
 {
   rdsModeIdx = wrap_range(rdsModeIdx, enc, 0, LAST_ITEM(rdsMode));
   if(currentMode==FM) rx.setRdsConfig(getRDSMode()!=RDS_OFF, 2, 2, 2, 2);
-  if(!(getRDSMode() & RDS_CT) && !ntpIsAvailable()) clockReset();
+  if(!(getRDSMode() & RDS_CT) && !ntpIsAvailable() && clockIsFromRds()) clockReset();
   prefsRequestSave(SAVE_SETTINGS);
 }
 

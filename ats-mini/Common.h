@@ -211,6 +211,7 @@ extern bool encoderHalfStep;
 extern bool dialVolume;
 extern bool encoderAcceleration;
 extern uint8_t utcOffsetIdx;
+extern bool autoSummerTime;
 extern uint8_t uiLayoutIdx;
 
 extern int8_t FmAgcIdx;

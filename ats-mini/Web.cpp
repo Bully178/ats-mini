@@ -68,7 +68,7 @@ static struct
   int layout, region, stereo, brightness, sleepTimer, sleepMode, offTimer;
   int usbMode, tcpMode, bleMode, rds, wifiPowerDbm, blePowerDbm;
   int utcOffset, themeIndex;
-  bool clamp, reverseScroll, halfStep, acceleration, zoom, autoCapacitor;
+  bool clamp, reverseScroll, halfStep, acceleration, zoom, autoCapacitor, autoDst;
   int pendingAmpClass = -1; // A form may omit the amplifier setting.
   float pendingBatteryFactor = 0; // Zero until a calibration or reset is requested.
   bool setClock;
@@ -161,6 +161,7 @@ bool webTick()
   if(configSettings.pending)
   {
     utcOffsetIdx = configSettings.utcOffset;
+    autoSummerTime = configSettings.autoDst;
     if(rdsModeIdx != configSettings.rds)
       doRDSMode(configSettings.rds - rdsModeIdx);
     if(configSettings.setClock) clockSetEpoch(configSettings.epoch);
@@ -549,6 +550,7 @@ void webSetConfig(AsyncWebServerRequest *request)
   {
     std::lock_guard<std::mutex> lock(configSettings.mutex);
     configSettings.utcOffset = utcOffset;
+    configSettings.autoDst = request->hasParam("autodst", true);
     configSettings.themeIndex = themeIndex;
     configSettings.reverseScroll = request->hasParam("scroll", true);
     configSettings.zoom = request->hasParam("zoom", true);
@@ -889,11 +891,12 @@ const String webConfigPage()
   int layout, region, stereo, brightness, sleepTimer, sleepMode, offTimer;
   int usbMode, tcpMode, bleMode, rds, wifiPowerDbm, blePowerDbm;
   int utcOffset, themeIndex;
-  bool clamp, classD, reverseScroll, halfStep, acceleration, zoom, autoCapacitor;
+  bool clamp, classD, reverseScroll, halfStep, acceleration, zoom, autoCapacitor, autoDst;
   {
     // A redirect may arrive before the main task has applied the saved values.
     std::lock_guard<std::mutex> lock(configSettings.mutex);
     utcOffset = configSettings.pending ? configSettings.utcOffset : utcOffsetIdx;
+    autoDst = configSettings.pending ? configSettings.autoDst : autoSummerTime;
     themeIndex = configSettings.pending ? configSettings.themeIndex : themeIdx;
     reverseScroll = configSettings.pending ? configSettings.reverseScroll : scrollDirection < 0;
     zoom = configSettings.pending ? configSettings.zoom : zoomMenu;
@@ -938,6 +941,7 @@ const String webConfigPage()
     {"amp_disabled", ampClassFixedD? "DISABLED" : ""},
     {"amp_d", classD? "SELECTED" : ""},
     {"auto_ant_cap", autoCapacitor? "CHECKED" : ""},
+    {"auto_dst", autoDst? "CHECKED" : ""},
     {"scroll", reverseScroll? "CHECKED" : ""},
     {"encoder_acceleration", acceleration? "CHECKED" : ""},
     {"half_step", halfStep? "CHECKED" : ""}, {"zoom", zoom? "CHECKED" : ""},

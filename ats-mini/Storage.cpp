@@ -232,6 +232,7 @@ void prefsSave(uint32_t items)
     prefs.putBool("EncAccel", encoderAcceleration); // TRUE: Encoder acceleration
     prefs.putBool("EncHalfStep", encoderHalfStep); // TRUE: Encoder half-step mode
     prefs.putUChar("UTCOffset",   utcOffsetIdx);   // UTC Offset
+    prefs.putBool("AutoDST", autoSummerTime);      // TRUE: Follow EU summer time
     prefs.putUInt("Squelch",      ((uint32_t)currentSquelch[FM]) |
                                   ((uint32_t)currentSquelch[LSB] << 8) |
                                   ((uint32_t)currentSquelch[USB] << 16) |
@@ -325,6 +326,7 @@ bool prefsLoad(uint32_t items)
     encoderAcceleration = prefs.getBool("EncAccel", true); // Encoder acceleration
     setEncoderHalfStep(prefs.getBool("EncHalfStep", encoderHalfStep)); // Encoder half-step mode
     utcOffsetIdx   = prefs.getUChar("UTCOffset", utcOffsetIdx); // UTC Offset
+    autoSummerTime = prefs.getBool("AutoDST", autoSummerTime); // Follow EU summer time
     uint32_t squelch = prefs.getUInt("Squelch", ((uint32_t)currentSquelch[FM]) |
                                                 ((uint32_t)currentSquelch[LSB] << 8) |
                                                 ((uint32_t)currentSquelch[USB] << 16) |

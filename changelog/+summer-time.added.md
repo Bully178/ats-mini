@@ -1,0 +1,1 @@
+- Optional automatic EU summer time for the UTC+1 time zone, on the Config page. It is off by default.

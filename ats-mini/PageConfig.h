@@ -13,6 +13,7 @@ static const char pageConfig[] PROGMEM = R"HTML(<H1>{{title}}</H1>
     <TR><TD CLASS="LABEL">Use Browser Date/Time</TD><TD><INPUT TYPE="CHECKBOX" ID="browserdatetime" ONCHANGE="browserDateTime()"></TD></TR>
     <TR><TD CLASS="LABEL">UTC Date/Time</TD><TD><INPUT TYPE="TEXT" ID="datetime" NAME="datetime" PLACEHOLDER="YYYY-mm-dd HH:MM:SS"></TD></TR>
     <TR><TD CLASS="LABEL">Time Zone</TD><TD><SELECT ID="utcoffset" NAME="utcoffset">{{{utc_options}}}</SELECT></TD></TR>
+    <TR><TD CLASS="LABEL">Automatic Summer Time</TD><TD><INPUT TYPE="CHECKBOX" ID="autodst" NAME="autodst" VALUE="on" ONCHANGE="browserDateTime()" {{auto_dst}}><BR><SMALL>EU rules; only applies to UTC+1 (CET). Select UTC+1 all year.</SMALL></TD></TR>
     <TR><TH COLSPAN="2" CLASS="HEADING">UI</TH></TR>
     <TR><TD CLASS="LABEL">UI Layout</TD><TD><SELECT NAME="uilayout">{{{layout_options}}}</SELECT></TD></TR>
     <TR><TD CLASS="LABEL">Theme</TD><TD><SELECT NAME="theme">{{{theme_options}}}</SELECT></TD></TR>
@@ -65,7 +66,10 @@ function browserDateTime(submit) {
   if(enabled) {
     const now = new Date();
     dateTime.value = now.toISOString().slice(0,19).replace('T', ' ');
-    const minutes = -now.getTimezoneOffset();
+    let minutes = -now.getTimezoneOffset();
+    // With automatic summer time the receiver needs the standard (winter) offset.
+    const winter = -new Date(now.getFullYear(), 0, 1).getTimezoneOffset();
+    if(document.getElementById('autodst').checked && winter === 60) minutes = winter;
     for(const option of utcOffset.options)
       if(Number(option.dataset.minutes) === minutes) utcOffset.value = option.value;
   }

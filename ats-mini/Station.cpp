@@ -214,7 +214,7 @@ static bool showRdsTime()
   if(ntpIsAvailable() || clockAvailable()) return(false);
 
   uint32_t epoch;
-  return(rx.getRdsUTCEpoch(&epoch) && clockSetEpoch(epoch));
+  return(rx.getRdsUTCEpoch(&epoch) && clockSetEpoch(epoch, true));
 }
 
 bool checkRds()

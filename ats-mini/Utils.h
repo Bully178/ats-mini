@@ -2,6 +2,7 @@
 #define UTILS_H
 
 #include "Common.h"
+#include <time.h>
 
 #define MUTE_FORCE   1
 #define MUTE_MAIN    2
@@ -57,7 +58,9 @@ bool clockAvailable();
 bool clockGetHM(uint8_t *hours, uint8_t *minutes);
 bool clockGetDate(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *weekday);
 bool clockUTCDateTimeToEpoch(int year, int month, int day, int hour, int minute, int second, uint32_t *epoch);
-bool clockSetEpoch(uint32_t epoch);
+bool clockSetEpoch(uint32_t epoch, bool fromRds = false);
+bool clockIsFromRds();
+bool isEuSummerTime(time_t utc);
 void clockReset();
 void clockTimeSynchronized();
 bool clockUpdate();

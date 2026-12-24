@@ -83,6 +83,7 @@ void offTimerTick()
 
 // Time
 static bool clockHasBeenSet = false;
+static bool clockFromRds = false; // Only an RDS time may be discarded by the RDS setting
 
 // Status is owned by the main task, including updates from network operations.
 char statusLines[2][96];
@@ -399,12 +400,38 @@ bool clockUTCDateTimeToEpoch(int year, int month, int day, int hour, int minute,
 void clockTimeSynchronized()
 {
   clockHasBeenSet = true;
+  clockFromRds = false;
   identifyFrequency(currentFrequency);
 }
 
 void clockReset()
 {
   clockHasBeenSet = false;
+  clockFromRds = false;
+}
+
+bool clockIsFromRds()
+{
+  return(clockHasBeenSet && clockFromRds);
+}
+
+//
+// EU summer time runs from the last Sunday of March to the last Sunday
+// of October, switching at 01:00 UTC on both days.
+//
+bool isEuSummerTime(time_t utc)
+{
+  struct tm tm;
+  gmtime_r(&utc, &tm);
+  // The date is unknown until the clock has been set
+  if(tm.tm_year + 1900 < CLOCK_MIN_YEAR) return(false);
+  if(tm.tm_mon < 2 || tm.tm_mon > 9) return(false);
+  if(tm.tm_mon > 2 && tm.tm_mon < 9) return(true);
+
+  // March and October both have 31 days
+  int lastSunday = 31 - (tm.tm_wday + 31 - tm.tm_mday) % 7;
+  bool switched = tm.tm_mday > lastSunday || (tm.tm_mday == lastSunday && tm.tm_hour >= 1);
+  return(tm.tm_mon == 2? switched : !switched);
 }
 
 bool clockUpdate()
@@ -419,7 +446,7 @@ bool clockUpdate()
   return(true);
 }
 
-bool clockSetEpoch(uint32_t epoch)
+bool clockSetEpoch(uint32_t epoch, bool fromRds)
 {
   time_t now = epoch;
   bool changed = !clockHasBeenSet || time(NULL) / 60 != now / 60;
@@ -427,6 +454,7 @@ bool clockSetEpoch(uint32_t epoch)
 
   if(settimeofday(&tv, NULL)) return(false);
   clockHasBeenSet = true;
+  clockFromRds = fromRds;
 
   if(changed)
     identifyFrequency(currentFrequency);
