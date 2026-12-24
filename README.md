@@ -14,7 +14,6 @@
 
 ### Please note
 
-* The changes were written with the help of an AI assistant (Claude) and tested on a single ATS Mini V4 (OSPI). The QSPI and LILYGO T-Embed variants are untested.
 * The squelch, EiBi download and summer time changes have so far only been checked on a computer, not on a receiver.
 * **Back up your receiver first**, see [Recovery](https://esp32-si4732.github.io/ats-mini/recovery.html). Use it at your own risk.
 * `Settings -> Update FW` and the **Update** page install the official firmware and replace this version.
