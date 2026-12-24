@@ -1,4 +1,31 @@
-# ATS Mini
+# ATS Mini (modified version)
+
+> **This is an unofficial fork** of [esp32-si4732/ats-mini](https://github.com/esp32-si4732/ats-mini), based on v2.51. Please report problems with this version here, not to the original authors.
+
+### What is different
+
+* Redesigned web interface for computers and phones, in English and German
+* Optional password for the receiver's own access point
+* Optional automatic EU summer time for UTC+1
+* Fast tuning stays on the step grid
+* Squelch no longer chatters around the threshold
+* An interrupted EiBi download keeps the previous schedule
+* The Wi-Fi web page no longer interferes with settings being saved
+
+### Please note
+
+* The changes were written with the help of an AI assistant (Claude) and tested on a single ATS Mini V4 (OSPI). The QSPI and LILYGO T-Embed variants are untested.
+* Squelch, EiBi download, summer time and the access point password have so far only been checked on a computer, not on a receiver.
+* **Back up your receiver first**, see [Recovery](https://esp32-si4732.github.io/ats-mini/recovery.html). Use it at your own risk.
+* `Settings -> Update FW` and the **Update** page install the official firmware and replace this version.
+* `About` shows `mod1` after the version number.
+
+![](docs/source/_static/web-interface.png)
+
+---
+
+The original README follows.
+
 
 ![](docs/source/_static/esp32-si4732-ui-theme.jpg)
 
