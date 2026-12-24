@@ -1,0 +1,1 @@
+- Opening or saving the Wi-Fi page no longer interferes with settings and memories that are being saved at the same time.

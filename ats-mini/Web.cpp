@@ -248,6 +248,8 @@ bool webTick()
 void webInit()
 {
   // Reload authentication on each network initialization, but register routes once.
+  // The main task may be saving through the global object at the same time.
+  Preferences prefs;
   prefs.begin("network", true, STORAGE_PARTITION);
   loginUsername = prefs.getString("loginusername", "");
   loginPassword = prefs.getString("loginpassword", "");
@@ -586,6 +588,8 @@ static void webSetWiFi(AsyncWebServerRequest *request)
   if(!webConfigNumber(request, "wifimode", wifiMode, 0, getTotalWiFiModes() - 1))
     return request->send(400, "text/plain", "Invalid Wi-Fi mode.");
 
+  // The main task may be saving through the global object at the same time.
+  Preferences prefs;
   prefs.begin("network", false, STORAGE_PARTITION);
 
   // Save user name and password
@@ -1000,6 +1004,8 @@ const String webConfigPage()
 
 static const String webWiFiPage()
 {
+  // The main task may be saving through the global object at the same time.
+  Preferences prefs;
   prefs.begin("network", true, STORAGE_PARTITION);
   String ssid1 = prefs.getString("wifissid1", "");
   String pass1 = prefs.getString("wifipass1", "");
