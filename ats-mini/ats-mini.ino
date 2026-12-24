@@ -605,8 +605,10 @@ bool doTune(int16_t enc)
   int32_t step = getCurrentStep()->step;
   int32_t stepAdjust = currentFrequency % step;
   if(currentMode == FM && step == 200000) stepAdjust = (stepAdjust + 100000) % step;
-  step = !stepAdjust? step : enc>0? step - stepAdjust : stepAdjust;
-  updateFrequency(currentFrequency + (int64_t)step * enc, true);
+  int64_t delta = (int64_t)step * enc;
+  // Off the grid, the first detent only reaches the nearest grid point.
+  if(stepAdjust && enc) delta += enc>0? -stepAdjust : step - stepAdjust;
+  updateFrequency(currentFrequency + delta, true);
 
   // Clear current station name and information
   clearStationInfo();
